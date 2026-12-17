@@ -40,10 +40,12 @@ TOOLS = [
                     "date": {"type": "string", "description": "Date as YYYY-MM-DD."},
                     "time": {
                         "type": "string",
-                        "description": "Optional specific time as HH:MM.",
+                        "description": "The specific time the customer asked about, as HH:MM. "
+                        "Empty string \"\" if the customer did not ask about a specific time, only "
+                        "about the day in general.",
                     },
                 },
-                "required": ["date"],
+                "required": ["date", "time"],
             },
         },
     },
@@ -120,14 +122,20 @@ _sessions = {}
 
 def _run_tool(name, args):
     if name == "check_availability":
-        return business.check_availability(args.get("date"), args.get("time"))
+        return business.check_availability(args.get("date"), args.get("time") or None)
     if name == "book_appointment":
         return business.book_appointment(args.get("date"), args.get("time"), args.get("customer_name"))
     return {"ok": False, "reason": "unknown_tool"}
 
 
 def _log_tool_result(turn_id, name, args, result, user_message):
-    if result.get("ok"):
+    # A specific time was asked about (check_availability's "time" is "" when it wasn't) and it
+    # turned out unavailable - that is a failure of the actual request, not just a successful
+    # lookup. With "" nothing changes: completed as long as the day itself is valid.
+    asked_unavailable_time = (
+        name == "check_availability" and args.get("time") and not result.get("available")
+    )
+    if result.get("ok") and not asked_unavailable_time:
         db.log_action(turn_id, name, "completed", user_message, details={"args": args, "result": result})
     else:
         db.log_action(

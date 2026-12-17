@@ -67,16 +67,25 @@ own work.
 
 | Tool result | status | failure_reason |
 |---|---|---|
-| `check_availability` on a valid open date | `completed` | — (even with zero free slots) |
+| `check_availability` on a valid open date, no specific time asked (`time=""`) | `completed` | — (even with zero free slots) |
+| `check_availability` on a valid open date, a specific time asked and it is free | `completed` | — |
+| `check_availability` on a valid open date, a specific time asked and it is NOT free | `failed` | `rejected` |
 | `check_availability` on a past date or closed day | `failed` | `rejected` |
 | `book_appointment` succeeds | `completed` | — |
 | `book_appointment` rejected (taken / past time-of-day today / closed / past date / invalid) | `failed` | `rejected` |
 | exception anywhere in the turn | `failed` | `system_error` |
 
+This status does not come from the model's wording and does not trust the
+model to call the right tool either: `check_availability`'s `time` parameter
+is required (empty string `""` means "no specific time asked"), so `agent.py`
+can always tell, from the arguments alone, whether a specific time was
+requested and failed - even if the model only calls `check_availability` and
+never gets to `book_appointment`.
+
 ## Tool definitions
 
 ```
-check_availability(date: "YYYY-MM-DD", time?: "HH:MM")
+check_availability(date: "YYYY-MM-DD", time: "HH:MM" | "")
   -> {ok, available, slots: ["09:00", ...], reason?}
 
 book_appointment(date: "YYYY-MM-DD", time: "HH:MM", customer_name: str)
