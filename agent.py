@@ -31,7 +31,9 @@ TOOLS = [
         "function": {
             "name": "check_availability",
             "description": "Check which appointment slots are free on a given date, "
-            "or whether one specific time is free.",
+            "or whether one specific time is free. Do not call this when the customer has "
+            "already given a date, time and name together and wants to book - call "
+            "book_appointment directly in that case.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -50,7 +52,9 @@ TOOLS = [
         "function": {
             "name": "book_appointment",
             "description": "Book an appointment for a customer at a specific date and time. "
-            "Only call this once the date, time and customer name are all known.",
+            "Call this directly, without calling check_availability first, as soon as the date, "
+            "time and customer name are all known - this tool itself checks availability and "
+            "reports back if the slot is taken, closed or in the past.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -102,7 +106,8 @@ def _system_prompt():
         "הסיבה לכך שמועד מסוים לא פנוי (סגור, תפוס, או שעבר) נלקחת אך ורק מהשדות reason/open/close/"
         "taken_slots שהכלי מחזיר - אסור לנחש או להניח סיבה בעצמך.\n"
         "- לקביעת תור צריך תאריך, שעה ושם. אם חסר פרט, שאל עליו ואל תקרא ל-book_appointment. אסור לנחש או להמציא.\n"
-        "- כשיש את שלושת הפרטים, קרא ל-book_appointment גם אם נראה לך שהשעה תפוסה.\n"
+        "- ברגע שיש את שלושת הפרטים (תאריך, שעה ושם), קרא ל-book_appointment ישירות - בלי לקרוא "
+        "קודם ל-check_availability - גם אם נראה לך שהשעה תפוסה או שעברה. הכלי עצמו בודק זמינות.\n"
         "- אם השעה תפוסה, הצע את השעות מ-closest_free_times.\n"
         "- אמור שהתור נקבע רק אם book_appointment החזיר הצלחה.\n"
         "- אל תגלה מי קבע תור. אם שואלים אילו שעות תפוסות, בדוק עם check_availability והצג את השעות הפנויות."

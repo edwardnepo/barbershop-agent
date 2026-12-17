@@ -21,6 +21,17 @@
   .detail-box { padding: 0.75rem 1rem; }
   .detail-box div { margin-bottom: 0.4rem; }
   .detail-label { font-weight: bold; }
+  .result-json {
+    direction: ltr;
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: monospace;
+    background: #f0f0f0;
+    border-radius: 4px;
+    padding: 0.5rem;
+    margin: 0.25rem 0 0 0;
+  }
   .empty { color: #777; padding: 1rem; text-align: center; }
 </style>
 </head>
@@ -85,7 +96,17 @@ function buildDetailRow(row) {
 
   addLine("הודעת הלקוח", row.user_message);
   addLine("תגובת הסוכן", row.agent_reply);
-  addLine("תוצאה", row.result ? JSON.stringify(row.result) : "-");
+
+  const resultLine = document.createElement("div");
+  const resultLabel = document.createElement("span");
+  resultLabel.className = "detail-label";
+  resultLabel.textContent = "תוצאה:";
+  const resultValue = document.createElement("pre");
+  resultValue.className = "result-json";
+  resultValue.textContent = row.result ? JSON.stringify(row.result, null, 2) : "-";
+  resultLine.appendChild(resultLabel);
+  resultLine.appendChild(resultValue);
+  box.appendChild(resultLine);
 
   td.appendChild(box);
   tr.appendChild(td);
