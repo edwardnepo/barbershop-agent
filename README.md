@@ -3,6 +3,9 @@
 מספרה עם ספר אחד. סוכן צ'אט שמבצע שתי פעולות: בדיקת זמינות וקביעת תור, ודף
 ניהול שמציג מה הסוכן עשה.
 
+## סרטון הסבר:
+https://drive.google.com/file/d/1TEKO__0CiMyiBH7f7LkegSRl9_YKcL6q/view?usp=sharing
+
 ## הרצה מאפס
 
 דורש Python 3.9 ומעלה.
