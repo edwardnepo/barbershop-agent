@@ -10,8 +10,8 @@
 1. הורידו (clone) את המאגר והיכנסו לתיקייה שלו:
 
    ```bash
-   git clone <repo-url>
-   cd Femi_Project
+   git clone https://github.com/edwardnepo/barbershop-agent.git
+   cd barbershop-agent
    ```
 
 2. צרו סביבה וירטואלית והפעילו אותה:
