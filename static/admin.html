@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>ניהול מספרה</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+  .metrics { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+  .metric { flex: 1; border: 1px solid #ccc; border-radius: 8px; padding: 1rem; text-align: center; }
+  .metric .value { font-size: 2rem; font-weight: bold; }
+  .metric .label { color: #555; margin-top: 0.25rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 0.5rem; border-bottom: 1px solid #ddd; text-align: right; font-size: 0.9rem; }
+  th { background: #f0f0f0; }
+  tr.row { cursor: pointer; }
+  tr.row:hover { background: #f7f7f7; }
+  .status-completed { color: #1a7a1a; }
+  .status-failed { color: #b00020; }
+  .status-no_action { color: #555; }
+  .detail-row td { background: #fafafa; }
+  .detail-box { padding: 0.75rem 1rem; }
+  .detail-box div { margin-bottom: 0.4rem; }
+  .detail-label { font-weight: bold; }
+  .empty { color: #777; padding: 1rem; text-align: center; }
+</style>
+</head>
+<body>
+<h1>ניהול מספרה</h1>
+
+<div class="metrics">
+  <div class="metric"><div class="value" id="m-requests">-</div><div class="label">פניות</div></div>
+  <div class="metric"><div class="value" id="m-completed">-</div><div class="label">פעולות שהושלמו</div></div>
+  <div class="metric"><div class="value" id="m-failed">-</div><div class="label">כשלים</div></div>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>תאריך ושעה</th>
+      <th>סוג פעולה</th>
+      <th>סטטוס</th>
+      <th>תאריך</th>
+      <th>שעה</th>
+      <th>שם</th>
+      <th>סיבת כשל</th>
+    </tr>
+  </thead>
+  <tbody id="activity-body"></tbody>
+</table>
+<div class="empty" id="empty-msg" hidden>אין פעילות עדיין.</div>
+
+<script>
+const expanded = new Set();
+
+function clearChildren(el) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+function cell(text) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  return td;
+}
+
+function buildDetailRow(row) {
+  const tr = document.createElement("tr");
+  tr.className = "detail-row";
+  const td = document.createElement("td");
+  td.colSpan = 7;
+
+  const box = document.createElement("div");
+  box.className = "detail-box";
+
+  function addLine(labelText, valueText) {
+    const line = document.createElement("div");
+    const label = document.createElement("span");
+    label.className = "detail-label";
+    label.textContent = labelText + ": ";
+    const value = document.createElement("span");
+    value.textContent = valueText;
+    line.appendChild(label);
+    line.appendChild(value);
+    box.appendChild(line);
+  }
+
+  addLine("הודעת הלקוח", row.user_message);
+  addLine("תגובת הסוכן", row.agent_reply);
+  addLine("תוצאה", row.result ? JSON.stringify(row.result) : "-");
+
+  td.appendChild(box);
+  tr.appendChild(td);
+  return tr;
+}
+
+function render(data) {
+  document.getElementById("m-requests").textContent = data.metrics.requests;
+  document.getElementById("m-completed").textContent = data.metrics.completed;
+  document.getElementById("m-failed").textContent = data.metrics.failed;
+
+  const body = document.getElementById("activity-body");
+  clearChildren(body);
+
+  document.getElementById("empty-msg").hidden = data.rows.length > 0;
+
+  for (const row of data.rows) {
+    const tr = document.createElement("tr");
+    tr.className = "row";
+    tr.dataset.id = row.id;
+    tr.appendChild(cell(row.created_at));
+    tr.appendChild(cell(row.action_label));
+
+    const statusTd = document.createElement("td");
+    statusTd.textContent = row.status_label;
+    statusTd.className = "status-" + row.status;
+    tr.appendChild(statusTd);
+
+    tr.appendChild(cell(row.business.date));
+    tr.appendChild(cell(row.business.time));
+    tr.appendChild(cell(row.business.name));
+    tr.appendChild(cell(row.business.reason));
+
+    tr.addEventListener("click", () => {
+      if (expanded.has(row.id)) expanded.delete(row.id);
+      else expanded.add(row.id);
+      render(lastData);
+    });
+    body.appendChild(tr);
+
+    if (expanded.has(row.id)) {
+      body.appendChild(buildDetailRow(row));
+    }
+  }
+}
+
+let lastData = { metrics: { requests: 0, completed: 0, failed: 0 }, rows: [] };
+
+async function refresh() {
+  try {
+    const res = await fetch("/api/activity");
+    lastData = await res.json();
+    render(lastData);
+  } catch (err) {
+    // keep showing the last known data on a transient network error
+  }
+}
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
