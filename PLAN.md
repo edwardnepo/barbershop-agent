@@ -38,7 +38,9 @@ No phone number. A booking needs date, time and name only.
   message produces.
 - `action` — `check_availability` | `book_appointment` | `none`
 - `status` — `completed` | `failed` | `no_action`
-- `failure_reason` — `rejected` | `system_error` | NULL
+- `failure_reason` — the reason returned by the tool (`slot_taken`, `past_time`,
+  `closed_day`, `past_date`, `invalid_date`, `invalid_time`, `missing_name`) |
+  `system_error` | NULL
 - `user_message` / `agent_reply` — the original request and the result, shown
   per row as the assignment requires. Denormalized across a turn's rows on
   purpose, so any row renders standalone without a join.
@@ -69,10 +71,10 @@ own work.
 |---|---|---|
 | `check_availability` on a valid open date, no specific time asked (`time=""`) | `completed` | — (even with zero free slots) |
 | `check_availability` on a valid open date, a specific time asked and it is free | `completed` | — |
-| `check_availability` on a valid open date, a specific time asked and it is NOT free | `failed` | `rejected` |
-| `check_availability` on a past date or closed day | `failed` | `rejected` |
+| `check_availability` on a valid open date, a specific time asked and it is NOT free | `failed` | the tool's `reason` |
+| `check_availability` on a past date or closed day | `failed` | the tool's `reason` |
 | `book_appointment` succeeds | `completed` | — |
-| `book_appointment` rejected (taken / past time-of-day today / closed / past date / invalid) | `failed` | `rejected` |
+| `book_appointment` rejected (taken / past time-of-day today / closed / past date / invalid) | `failed` | the tool's `reason` |
 | exception anywhere in the turn | `failed` | `system_error` |
 
 This status does not come from the model's wording and does not trust the
@@ -86,11 +88,18 @@ never gets to `book_appointment`.
 
 ```
 check_availability(date: "YYYY-MM-DD", time: "HH:MM" | "")
-  -> {ok, available, slots: ["09:00", ...], reason?}
+  -> {ok, available, open, close, free_slots: ["09:00", ...], taken_slots,
+      date_display, reason?}
 
 book_appointment(date: "YYYY-MM-DD", time: "HH:MM", customer_name: str)
-  -> {ok, appointment_id?, reason?}
+  -> {ok, appointment_id?, date_display?, reason?}
 ```
+
+A rejected booking carries the same explanatory fields the check produced
+(`date_display`, `open`, `close`, `free_slots`), so the model never invents a
+date or a reason; `slot_taken` and `past_time` also carry `closest_free_times`.
+The only rejection without them is `missing_name`, which never reaches the
+check.
 
 Everything is validated in Python, not in the prompt: opening hours, past
 dates, slot alignment, already-taken slots. The model only decides when to call
@@ -125,7 +134,9 @@ report and the "slot is taken" rejection is reproducible on a fresh clone.
 6. Return `{reply}`.
 
 Exceptions around the LLM call or inside a tool are caught, logged as
-`system_error`, and answered with a Hebrew apology.
+`system_error` with the error text (API key masked) in `details_json`, printed
+with their traceback to the server console, and answered with a Hebrew apology.
+A 429 from the free Gemini tier arrives this way.
 
 ## Metrics behind the admin page
 
@@ -162,4 +173,18 @@ before inserting it into the DOM.
 1. `db.py` + `business.py` — the two actions, no LLM. **Done.**
 2. `agent.py` + `app.py` — LLM loop, tool dispatch, logging, chat UI. **Done.**
 3. Admin page: metrics, activity table, auto-refresh. **Done.**
-4. README + .env.example. **.env.example done; README.md not written yet — ← current.**
+4. README + .env.example. **Done.**
+
+## Review fixes (after stage 4)
+
+A read of the finished code found one real bug and some loose ends; all are
+fixed:
+
+- `book_appointment` used to drop the check's explanatory fields on a
+  rejection, so on a closed day the model invented the weekday name
+  ("יום שישי 19.12" for a Saturday). It now returns them.
+- `sqlite3.IntegrityError` is caught specifically, not every `Exception`.
+- `failure_reason` stores the real reason instead of the constant `rejected`.
+- Missing `.env` values stop the server with a one-line message instead of a
+  `KeyError` traceback; `requirements.txt` is pinned.
+- The chat window shows a Hebrew message if a reply ever comes back empty.

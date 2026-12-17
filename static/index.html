@@ -50,7 +50,7 @@ form.addEventListener("submit", async (e) => {
       body: JSON.stringify({ session_id: sessionId, message }),
     });
     const data = await res.json();
-    addMessage(data.reply, "bot");
+    addMessage(data.reply || "מצטער, יש כרגע תקלה טכנית. נסה/י שוב בעוד רגע.", "bot");
   } catch (err) {
     addMessage("שגיאת תקשורת, נסה/י שוב.", "bot");
   } finally {

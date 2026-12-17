@@ -1,5 +1,6 @@
 """All business rules for the single-barber shop: hours, slots, the two actions."""
 
+import sqlite3
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -146,30 +147,32 @@ def _closest_free_times(date_str, time_str, limit=3):
     return found[:limit]
 
 
+def _rejection(check, date_str, time_str, reason=None):
+    """A rejected booking, carrying every field check_availability already worked out
+    (date_display, open, close, free_slots) so the model never has to guess why."""
+    rejection = {key: value for key, value in check.items() if key != "available"}
+    rejection["ok"] = False
+    if reason is not None:
+        rejection["reason"] = reason
+    if rejection["reason"] in ("slot_taken", "past_time"):
+        rejection["closest_free_times"] = _closest_free_times(date_str, time_str)
+    return rejection
+
+
 def book_appointment(date_str, time_str, customer_name):
-    """Returns {ok, appointment_id, reason, closest_free_times}."""
+    """Returns {ok, appointment_id, reason, closest_free_times} plus, on a rejection,
+    the same explanatory fields check_availability returns."""
     if not customer_name or not customer_name.strip():
         return {"ok": False, "reason": "missing_name"}
 
     check = check_availability(date_str, time_str)
-    if not check["ok"]:
-        return {"ok": False, "reason": check["reason"]}
-    if not check["available"]:
-        if check["reason"] == "slot_taken":
-            return {
-                "ok": False,
-                "reason": "slot_taken",
-                "closest_free_times": _closest_free_times(date_str, time_str),
-            }
-        return {"ok": False, "reason": check["reason"]}
+    if not check["ok"] or not check["available"]:
+        return _rejection(check, date_str, time_str)
 
     try:
         appointment_id = db.add_appointment(customer_name.strip(), date_str, time_str)
-    except Exception:
-        return {
-            "ok": False,
-            "reason": "slot_taken",
-            "closest_free_times": _closest_free_times(date_str, time_str),
-        }
+    except sqlite3.IntegrityError:
+        # Someone took the slot between the check and the insert.
+        return _rejection(check_availability(date_str, time_str), date_str, time_str, "slot_taken")
 
     return {"ok": True, "appointment_id": appointment_id, "date_display": check["date_display"]}

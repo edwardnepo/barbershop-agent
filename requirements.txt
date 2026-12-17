@@ -1,5 +1,5 @@
-fastapi
-uvicorn
-openai
-python-dotenv
-tzdata
+fastapi==0.128.8
+uvicorn==0.39.0
+openai==2.48.0
+python-dotenv==1.2.1
+tzdata==2026.6

@@ -5,6 +5,7 @@ straight from the dict that business.py returned.
 """
 
 import json
+import logging
 import os
 
 from dotenv import load_dotenv
@@ -14,6 +15,16 @@ import business
 import db
 
 load_dotenv()
+
+missing_env = [
+    name for name in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL") if not os.environ.get(name, "").strip()
+]
+if missing_env:
+    raise SystemExit(
+        "Missing in .env: " + ", ".join(missing_env) + ".\n"
+        "Copy .env.example to .env and fill in LLM_API_KEY "
+        "(a free key: https://aistudio.google.com/apikey)."
+    )
 
 client = OpenAI(
     api_key=os.environ["LLM_API_KEY"],
@@ -120,6 +131,12 @@ def _system_prompt():
 _sessions = {}
 
 
+def _error_text(exc):
+    """A short description of an exception for the log, with the API key masked."""
+    text = f"{type(exc).__name__}: {exc}"
+    return text.replace(os.environ["LLM_API_KEY"], "***")[:500]
+
+
 def _run_tool(name, args):
     if name == "check_availability":
         return business.check_availability(args.get("date"), args.get("time") or None)
@@ -143,7 +160,7 @@ def _log_tool_result(turn_id, name, args, result, user_message):
             name,
             "failed",
             user_message,
-            failure_reason="rejected",
+            failure_reason=result.get("reason"),
             details={"args": args, "result": result},
         )
 
@@ -159,8 +176,16 @@ def handle_message(session_id, user_message):
     for _ in range(MAX_TOOL_ITERATIONS):
         try:
             response = client.chat.completions.create(model=MODEL, messages=history, tools=TOOLS)
-        except Exception:
-            db.log_action(turn_id, "none", "failed", user_message, failure_reason="system_error")
+        except Exception as exc:
+            logging.exception("LLM call failed")
+            db.log_action(
+                turn_id,
+                "none",
+                "failed",
+                user_message,
+                failure_reason="system_error",
+                details={"error": _error_text(exc)},
+            )
             reply = "מצטער, יש כרגע תקלה טכנית. נסה/י שוב בעוד רגע."
             break
 
@@ -178,7 +203,8 @@ def handle_message(session_id, user_message):
                 args = {}
             try:
                 result = _run_tool(call.function.name, args)
-            except Exception:
+            except Exception as exc:
+                logging.exception("tool %s failed", call.function.name)
                 result = {"ok": False, "reason": "system_error"}
                 db.log_action(
                     turn_id,
@@ -186,7 +212,7 @@ def handle_message(session_id, user_message):
                     "failed",
                     user_message,
                     failure_reason="system_error",
-                    details={"tool": call.function.name, "args": args},
+                    details={"tool": call.function.name, "args": args, "error": _error_text(exc)},
                 )
             else:
                 _log_tool_result(turn_id, call.function.name, args, result, user_message)
