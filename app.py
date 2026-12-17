@@ -30,6 +30,7 @@ REASON_LABELS = {
     "slot_taken": "השעה תפוסה",
     "closed_day": "יום סגור",
     "past_date": "תאריך שעבר",
+    "past_time": "השעה כבר עברה",
     "invalid_date": "תאריך לא תקין",
     "invalid_time": "שעה לא תקינה",
     "missing_name": "שם חסר",

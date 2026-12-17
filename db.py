@@ -5,8 +5,10 @@ import os
 import sqlite3
 import uuid
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "barbershop.db")
+TZ = ZoneInfo("Asia/Jerusalem")  # same clock as business.py; duplicated to avoid a circular import
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS appointments (
@@ -79,7 +81,7 @@ def add_appointment(customer_name, slot_date, slot_time):
         cursor = conn.execute(
             "INSERT INTO appointments (customer_name, slot_date, slot_time, created_at)"
             " VALUES (?, ?, ?, ?)",
-            (customer_name, slot_date, slot_time, datetime.now().isoformat(timespec="seconds")),
+            (customer_name, slot_date, slot_time, datetime.now(TZ).isoformat(timespec="seconds")),
         )
         return cursor.lastrowid
 
@@ -99,7 +101,7 @@ def log_action(turn_id, action, status, user_message, failure_reason=None, detai
             " user_message, agent_reply, details_json) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)",
             (
                 turn_id,
-                datetime.now().isoformat(timespec="seconds"),
+                datetime.now(TZ).isoformat(timespec="seconds"),
                 action,
                 status,
                 failure_reason,

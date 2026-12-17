@@ -70,7 +70,7 @@ own work.
 | `check_availability` on a valid open date | `completed` | — (even with zero free slots) |
 | `check_availability` on a past date or closed day | `failed` | `rejected` |
 | `book_appointment` succeeds | `completed` | — |
-| `book_appointment` rejected (taken / closed / past / invalid) | `failed` | `rejected` |
+| `book_appointment` rejected (taken / past time-of-day today / closed / past date / invalid) | `failed` | `rejected` |
 | exception anywhere in the turn | `failed` | `system_error` |
 
 ## Tool definitions
@@ -150,7 +150,7 @@ before inserting it into the DOM.
 
 ## Stages
 
-1. `db.py` + `business.py` — the two actions, no LLM. **← current**
-2. `agent.py` + `app.py` — LLM loop, tool dispatch, logging, chat UI.
-3. Admin page: metrics, activity table, auto-refresh.
-4. README + .env.example.
+1. `db.py` + `business.py` — the two actions, no LLM. **Done.**
+2. `agent.py` + `app.py` — LLM loop, tool dispatch, logging, chat UI. **Done.**
+3. Admin page: metrics, activity table, auto-refresh. **Done.**
+4. README + .env.example. **.env.example done; README.md not written yet — ← current.**

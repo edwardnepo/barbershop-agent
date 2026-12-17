@@ -92,10 +92,12 @@ def check_availability(date_str, time_str=None):
 
     slots = _day_slots(day)
     taken = db.booked_times(date_str)
-    free = [s for s in slots if s not in taken]
     if day == today():
         now = now_time()
-        free = [s for s in free if datetime.strptime(s, "%H:%M").time() > now]
+        expired = {s for s in slots if datetime.strptime(s, "%H:%M").time() <= now}
+    else:
+        expired = set()
+    free = [s for s in slots if s not in taken and s not in expired]
 
     base = {
         "open": f"{hours[0]:02d}:00",
@@ -109,7 +111,11 @@ def check_availability(date_str, time_str=None):
         t = _parse_time(time_str)
         if t is None or time_str not in slots:
             return {"ok": True, "available": False, "reason": "invalid_time", **base}
-        return {"ok": True, "available": time_str in free, **base}
+        if time_str in expired:
+            return {"ok": True, "available": False, "reason": "past_time", **base}
+        if time_str in taken:
+            return {"ok": True, "available": False, "reason": "slot_taken", **base}
+        return {"ok": True, "available": True, **base}
 
     return {"ok": True, "available": len(free) > 0, **base}
 
@@ -149,13 +155,13 @@ def book_appointment(date_str, time_str, customer_name):
     if not check["ok"]:
         return {"ok": False, "reason": check["reason"]}
     if not check["available"]:
-        if "reason" in check:
-            return {"ok": False, "reason": check["reason"]}
-        return {
-            "ok": False,
-            "reason": "slot_taken",
-            "closest_free_times": _closest_free_times(date_str, time_str),
-        }
+        if check["reason"] == "slot_taken":
+            return {
+                "ok": False,
+                "reason": "slot_taken",
+                "closest_free_times": _closest_free_times(date_str, time_str),
+            }
+        return {"ok": False, "reason": check["reason"]}
 
     try:
         appointment_id = db.add_appointment(customer_name.strip(), date_str, time_str)
