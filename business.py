@@ -1,0 +1,114 @@
+"""All business rules for the single-barber shop: hours, slots, the two actions."""
+
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import db
+
+TZ = ZoneInfo("Asia/Jerusalem")
+
+# Mon=0 .. Sun=6. Each value is (open_hour, close_hour); None means closed.
+HOURS = {
+    0: (9, 18),  # Monday
+    1: (9, 18),
+    2: (9, 18),
+    3: (9, 18),
+    4: (9, 13),  # Friday, short day
+    5: None,  # Saturday, closed
+    6: (9, 18),  # Sunday
+}
+SLOT_MINUTES = 30
+
+
+def today():
+    return datetime.now(TZ).date()
+
+
+def now_time():
+    return datetime.now(TZ).time()
+
+
+def next_open_day(start=None):
+    """The next date (starting today) that the shop is open."""
+    d = start or today()
+    while HOURS[d.weekday()] is None:
+        d += timedelta(days=1)
+    return d
+
+
+def _parse_date(date_str):
+    try:
+        return date.fromisoformat(date_str)
+    except (ValueError, TypeError):
+        return None
+
+
+def _parse_time(time_str):
+    try:
+        return datetime.strptime(time_str, "%H:%M").time()
+    except (ValueError, TypeError):
+        return None
+
+
+def _day_slots(day):
+    """All slot start times ('HH:MM') for a date that is open, in order."""
+    hours = HOURS[day.weekday()]
+    if hours is None:
+        return []
+    open_h, close_h = hours
+    slots = []
+    t = datetime(day.year, day.month, day.day, open_h, 0)
+    end = datetime(day.year, day.month, day.day, close_h, 0)
+    while t < end:
+        slots.append(t.strftime("%H:%M"))
+        t += timedelta(minutes=SLOT_MINUTES)
+    return slots
+
+
+def check_availability(date_str, time_str=None):
+    """
+    Returns {ok, available, slots, reason}.
+    ok=False means the request itself is invalid (bad date, past date, closed day) -> rejected.
+    ok=True with available=False just means the specific time/day has no free slot.
+    """
+    day = _parse_date(date_str)
+    if day is None:
+        return {"ok": False, "available": False, "slots": [], "reason": "invalid_date"}
+    if day < today():
+        return {"ok": False, "available": False, "slots": [], "reason": "past_date"}
+    if HOURS[day.weekday()] is None:
+        return {"ok": False, "available": False, "slots": [], "reason": "closed_day"}
+
+    slots = _day_slots(day)
+    taken = db.booked_times(date_str)
+    free = [s for s in slots if s not in taken]
+    if day == today():
+        now = now_time()
+        free = [s for s in free if datetime.strptime(s, "%H:%M").time() > now]
+
+    if time_str is not None:
+        t = _parse_time(time_str)
+        if t is None or time_str not in slots:
+            return {"ok": True, "available": False, "slots": free, "reason": "invalid_time"}
+        return {"ok": True, "available": time_str in free, "slots": free}
+
+    return {"ok": True, "available": len(free) > 0, "slots": free}
+
+
+def book_appointment(date_str, time_str, customer_name):
+    """Returns {ok, appointment_id, reason}."""
+    if not customer_name or not customer_name.strip():
+        return {"ok": False, "reason": "missing_name"}
+
+    check = check_availability(date_str, time_str)
+    if not check["ok"]:
+        return {"ok": False, "reason": check["reason"]}
+    if not check["available"]:
+        return {"ok": False, "reason": check.get("reason", "slot_taken")}
+
+    try:
+        appointment_id = db.add_appointment(customer_name.strip(), date_str, time_str)
+    except Exception:
+        return {"ok": False, "reason": "slot_taken"}
+
+    return {"ok": True, "appointment_id": appointment_id}

@@ -1,0 +1,5 @@
+.env
+.venv/
+ASSIGNMENT.md
+*.db
+__pycache__/
