@@ -52,10 +52,11 @@ def init_db():
 
 
 def seed():
-    """Book a few slots on the next open day, so the demo has real data."""
+    """Book a few slots on the first open day after today, so they are never in the past."""
     import business  # imported here to avoid a circular import at module load
+    from datetime import timedelta
 
-    day = business.next_open_day().isoformat()
+    day = business.next_open_day(business.today() + timedelta(days=1)).isoformat()
     for name, time in [("דני כהן", "09:00"), ("יוסי לוי", "09:30"), ("אבי מזרחי", "11:00")]:
         add_appointment(name, day, time)
 

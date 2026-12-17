@@ -95,8 +95,31 @@ def check_availability(date_str, time_str=None):
     return {"ok": True, "available": len(free) > 0, "slots": free}
 
 
+def _closest_free_times(date_str, time_str, limit=3):
+    """The `limit` free slots closest to the requested time, same day first,
+    then the following open days if the day doesn't have enough."""
+    day = _parse_date(date_str)
+    target = _parse_time(time_str)
+
+    def distance(slot_time):
+        t = _parse_time(slot_time)
+        return abs((datetime.combine(day, t) - datetime.combine(day, target)).total_seconds())
+
+    same_day = sorted(check_availability(date_str).get("slots", []), key=distance)
+    found = [{"date": date_str, "time": s} for s in same_day]
+
+    d = day
+    while len(found) < limit:
+        d = next_open_day(d + timedelta(days=1))
+        if d > day + timedelta(days=14):
+            break
+        found += [{"date": d.isoformat(), "time": s} for s in check_availability(d.isoformat()).get("slots", [])]
+
+    return found[:limit]
+
+
 def book_appointment(date_str, time_str, customer_name):
-    """Returns {ok, appointment_id, reason}."""
+    """Returns {ok, appointment_id, reason, closest_free_times}."""
     if not customer_name or not customer_name.strip():
         return {"ok": False, "reason": "missing_name"}
 
@@ -104,11 +127,21 @@ def book_appointment(date_str, time_str, customer_name):
     if not check["ok"]:
         return {"ok": False, "reason": check["reason"]}
     if not check["available"]:
-        return {"ok": False, "reason": check.get("reason", "slot_taken")}
+        if "reason" in check:
+            return {"ok": False, "reason": check["reason"]}
+        return {
+            "ok": False,
+            "reason": "slot_taken",
+            "closest_free_times": _closest_free_times(date_str, time_str),
+        }
 
     try:
         appointment_id = db.add_appointment(customer_name.strip(), date_str, time_str)
     except Exception:
-        return {"ok": False, "reason": "slot_taken"}
+        return {
+            "ok": False,
+            "reason": "slot_taken",
+            "closest_free_times": _closest_free_times(date_str, time_str),
+        }
 
     return {"ok": True, "appointment_id": appointment_id}
